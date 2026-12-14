@@ -251,46 +251,25 @@ const legalColClass = [
      the viewport, clipped flush to the bottom edge so it bleeds off the
      left/right margins. Shown at every width. */
   .footer-wordmark {
-      /* Scaled-up version of the header lockup, sized so the whole lockup spans
-         the viewport edge to edge WITHOUT overflowing it. The mark and both text
-         lines key off vw so they grow together and keep the header's proportions
-         — the small line stays ~22% of the large one, as in the header's
-         1.8rem / 0.66rem pairing.
-
-         The type size is derived, not hand-picked: the lockup is
-         `mark + gap + text`, so the text can only take the width the mark and
-         gap leave behind. `--footer-mark` and `--footer-gap` are the inputs;
-         `--footer-type-lg` divides the remaining width by the wordmark's
-         width-to-font-size ratio (`--footer-type-ratio`), measured from the
-         rendered face. That keeps the lockup flush to both edges for ANY title
-         length — a longer name shrinks the type instead of overflowing the
-         clip. Re-measure the ratio only if the title or header font changes. */
-      --footer-mark: 14vw;
+      /* Scaled-up version of the header lockup, sized so the whole thing spans
+         the viewport edge to edge. The mark and both text lines key off vw so
+         they grow together and keep the header's proportions: the small line
+         stays ~22% of the large one, as in the header's 1.8rem / 0.66rem
+         pairing. Tuned for the "Griffin's / WEB SERVICES" wordmark; re-tune
+         these if the title changes. */
+      --footer-mark: 22vw;
       --footer-gap: 3.25vw;
-      /* Rendered width of the wordmark ÷ its font-size, for the current title
-         in TikTok Sans (measured: 1869px wide at 295.2px = 6.33). */
-      --footer-type-ratio: 6.33;
-      /* 98vw not 100vw: leaves a hair of side breathing room and absorbs
-         sub-pixel rounding so the lockup never re-triggers the clip. */
-      --footer-type-lg: calc(
-        (98vw - var(--footer-mark) - var(--footer-gap)) / var(--footer-type-ratio)
-      );
-      --footer-type-sm: calc(var(--footer-type-lg) * 0.223);
+      --footer-type-lg: 20.5vw;
+      --footer-type-sm: 4.58vw;
 
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
       width: 100%;
-      /* No padding on either side, so the space above the lockup matches the
-         space below it. The mark sets the box height, and the only gap left at
-         each edge is the margin built into the mark itself, which is the same
-         top and bottom. (It used to have 0.75-1.5rem of top padding on top of
-         that, which read as more room above than below.) The `line-height:
-         0.78` on the large line keeps the text inside the mark's height, so
-         descenders still clear the `overflow: hidden`. */
-      padding-top: 0;
-      padding-bottom: 0;
+      /* Breathing room above and below the lockup so it does not sit flush
+         against the footer content lifting off it or the page edge. */
+      padding-block: clamp(1.75rem, 4vw, 3.5rem);
       pointer-events: none;
   }
 
