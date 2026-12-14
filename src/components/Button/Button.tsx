@@ -13,13 +13,16 @@ import SecondaryButton from './variants/SecondaryButton';
 import LinkButton from './variants/LinkButton';
 import TertiaryButton from './variants/TertiaryButton';
 import ArrowLinkButton from './variants/ArrowLinkButton';
-import UnderlineButton from './variants/UnderlineButton';
 import MenuItemButton from './variants/MenuItemButton';
 import LogoLinkButton from './variants/LogoLinkButton';
 import LinkPageButton from './variants/LinkPageButton';
 import FilterTabButton from './variants/FilterTabButton';
 import FilterIconButton from './variants/FilterIconButton';
 import FormButton from './variants/FormButton';
+import PillOutlineButton from './variants/PillOutlineButton';
+// Ported from the original site alongside its front-page hero.
+import GhostButton from './variants/GhostButton';
+import HiddenUnderlineButton from './variants/HiddenUnderlineButton';
 
 /* ────────────────────────────────────────────────────────────────────────
  * Accessible name (WCAG 2.5.3 — Label in Name)
@@ -147,12 +150,14 @@ const VARIANT_MAP = {
   menuItemButton: MenuItemButton,
   tertiary: TertiaryButton,
   arrowLink: ArrowLinkButton,
-  underline: UnderlineButton,
   logoLink: LogoLinkButton,
   linkPage: LinkPageButton,
   filterTab: FilterTabButton,
   filterIcon: FilterIconButton,
   form: FormButton,
+  pillOutline: PillOutlineButton,
+  ghost: GhostButton,
+  hiddenUnderline: HiddenUnderlineButton,
 };
 
 export type ButtonVariant = keyof typeof VARIANT_MAP;

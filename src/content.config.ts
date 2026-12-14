@@ -79,7 +79,7 @@ export const collections = {
         statSuffix: z.string().optional(),
         statDescription: z.string().optional(),
         reviewLabel: z.string().optional(),
-        reviewLink: z.string().url().optional(),
+        reviewLink: z.url().optional(),
         featureItems: z
           .array(
             z.object({
@@ -99,6 +99,12 @@ export const collections = {
         tags: z.array(z.string()).default([]),
         readingTime: z.number().optional(),
         capabilities: refSchema("capabilities"),
+        // Questions that belong to this post alone. Rendered as an FAQ section
+        // (with FAQPage schema) after the article. Site-wide questions belong
+        // in the `faq` collection instead, which feeds the /faq page.
+        faqs: z
+          .array(z.object({ question: z.string(), answer: z.string() }))
+          .default([]),
       }),
   }),
 
@@ -106,16 +112,82 @@ export const collections = {
     loader: FileLoad("authors", "authors.json"),
     schema: ({ image }) =>
       baseSchema({ image }).extend({
-        email: z.string().email().optional(),
+        email: z.email().optional(),
         social: z
           .object({
-            twitter: z.string().url().optional(),
-            github: z.string().url().optional(),
-            linkedin: z.string().url().optional(),
-            website: z.string().url().optional(),
+            twitter: z.url().optional(),
+            github: z.url().optional(),
+            linkedin: z.url().optional(),
+            website: z.url().optional(),
           })
           .optional(),
         role: z.string().optional(),
+      }),
+  }),
+
+  // ── stats ──────────────────────────────────────────────
+  // Headline numbers (e.g. "7+ Years", "$1M+ Clients") rendered as animated
+  // count-up counters via HeroStatsVariant. `title` is the label under the number.
+  "stats": defineCollection({
+    loader: GlobLoad("stats"),
+    schema: ({ image }) =>
+      baseSchema({ image }).extend({
+        /** The number to count up to. Optional so the collection's _meta.mdx
+         *  (which has no value) still validates; every real item sets it. */
+        value: z.number().default(0),
+        /** Optional text before the number (e.g. "$"). */
+        prefix: z.string().optional(),
+        /** Optional text after the number (e.g. "+", "%", "M"). */
+        suffix: z.string().optional(),
+        /** Decimal places to display (e.g. 1 for "4.9"). */
+        decimals: z.number().optional(),
+      }),
+  }),
+
+  /**
+   * PROMOS — timed popup campaigns.
+   *
+   * Ported from i75's `specials` collection (see its `specialCampaignSchema`).
+   * `siteData.activePromoSlug` names which entry is live, so swapping the promo
+   * is a one-line change and adding a second one is a new .mdx file, not a code
+   * change.
+   *
+   * Popup copy follows i75's override-with-fallback rule: `popup.heading` wins
+   * if set, otherwise the entry's own `title`; `popup.description` otherwise
+   * `description`. So the minimum viable promo is a title + description + a
+   * `popup.enabled`.
+   */
+  "promos": defineCollection({
+    loader: GlobLoad("promos"),
+    schema: ({ image }) =>
+      baseSchema({ image }).extend({
+        /** Where the promo's primary CTA goes (e.g. "/game"). */
+        link: z.string().optional(),
+        /** Small label above the heading. */
+        eyebrow: z.string().optional(),
+        popup: z
+          .object({
+            enabled: z.boolean().optional(),
+            /** Overrides the entry's `title`. Supports \n for a line break. */
+            heading: z.string().optional(),
+            /** Overrides the entry's `description`. */
+            description: z.string().optional(),
+            eyebrow: z.string().optional(),
+            buttonText: z.string().optional(),
+            /** Overrides the entry's `link`. */
+            href: z.string().optional(),
+            /** Secondary action. Omit the text to render only one button. */
+            secondaryButtonText: z.string().optional(),
+            secondaryHref: z.string().optional(),
+            secondaryExternal: z.boolean().optional(),
+            /** Timing/frequency overrides; fall back to siteData.popupData. */
+            delayMs: z.number().optional(),
+            scrollPercent: z.number().optional(),
+            frequencyMode: z.enum(["campaign", "session", "always"]).optional(),
+            /** Routes the popup must never show on, e.g. ["/game"]. */
+            excludePaths: z.array(z.string()).optional(),
+          })
+          .optional(),
       }),
   }),
 
@@ -126,7 +198,10 @@ export const collections = {
         author: z.string(),
         role: z.string(),
         company: z.string().optional(),
-        rating: z.number().min(1).max(5).default(5),
+        // No default: a star rating must be the reviewer's own (Google's rule
+        // for Review schema). Missing ratings remain unrated.
+        reviewedItem: refSchema(["capabilities"]).optional(),
+        rating: z.number().min(1).max(5).optional(),
         featured: z.boolean().default(false),
       }),
   }),
@@ -136,11 +211,11 @@ export const collections = {
     schema: ({ image }) =>
       baseSchema({ image }).omit({ featuredImage: true }).extend({
         client: z.string().optional(),
-        projectUrl: z.string().url().optional(),
+        projectUrl: z.url().optional(),
         link: z
           .object({
             label: z.string(),
-            url: z.string().url(),
+            url: z.url(),
           })
           .optional(),
         technologies: z.array(z.string()).default([]),

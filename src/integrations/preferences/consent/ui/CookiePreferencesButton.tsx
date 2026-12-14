@@ -1,10 +1,9 @@
 // src/integrations/preferences/ui/consent/components/CookiePreferencesButton.tsx
-import { useEffect, useState, lazy, Suspense, memo } from "react";
-import { subscribeToCookiePreferencesRequests } from "@/integrations/preferences/consent/core/utils/events";
+import { memo } from "react";
+import { requestCookieSettings } from "@/integrations/preferences/consent/core/hooks/useZestConsent";
 import Button from "@/components/Button/Button";
 import type { ButtonSize } from "@/components/Button/Button";
 
-const CookiePreferencesModal = lazy(() => import("./CookiePreferencesModal"));
 
 interface CookiePreferencesButtonProps {
   className?: string;
@@ -15,13 +14,6 @@ function CookiePreferencesButton({
   className = "",
   size = "sm",
 }: CookiePreferencesButtonProps) {
-  const [showModal, setShowModal] = useState(false);
-
-  useEffect(() => {
-    return subscribeToCookiePreferencesRequests(() => {
-      setShowModal(true);
-    });
-  }, []);
 
   return (
     <>
@@ -32,21 +24,12 @@ function CookiePreferencesButton({
       <Button
         variant="link"
         size={size}
-        onClick={() => setShowModal(true)}
+        onClick={requestCookieSettings}
         rightIcon="lucide:settings"
         className={className}
       >
         Your Privacy Choices
       </Button>
-
-      {showModal && (
-        <Suspense fallback={null}>
-          <CookiePreferencesModal
-            isOpen={showModal}
-            onClose={() => setShowModal(false)}
-          />
-        </Suspense>
-      )}
     </>
   );
 }

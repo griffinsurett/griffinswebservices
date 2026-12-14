@@ -45,10 +45,10 @@ const {
   colorMode = "invert",
 } = Astro.props;
 
-// Build alt text: "Griffin's Web Services Logo" + optional context
+// Build alt text from the site title + optional context
 const alt = altContext
-  ? `Griffin's Web Services Logo - ${altContext}`
-  : "Griffin's Web Services Logo";
+  ? `${siteData.title} Logo - ${altContext}`
+  : `${siteData.title} Logo`;
 
 const shouldUseLottie =
   useLottie &&
@@ -203,8 +203,11 @@ const hydrationMode =
 
   {showText && (
     <div>
+      {/* The stylized wordmark, not siteData.title: the @ is presentation.
+          The link's accessible name still comes from the logo image alt, which
+          uses the plain title. */}
       <TextLogoStatic
-        title={siteData.title}
+        title={siteData.wordmark ?? siteData.title}
         className="flex flex-col p-0 m-0"
         fadeDuration={textFadeMs}
         animateOutText={animateOutText}

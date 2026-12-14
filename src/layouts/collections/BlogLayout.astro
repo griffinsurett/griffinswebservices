@@ -1,14 +1,17 @@
 ---
 // src/layouts/collections/BlogLayout.astro
+import { useBreadcrumbs } from "@/utils/breadcrumbs";
 import SiteLayout from "@/layouts/SiteLayout.astro";
+import CollectionIndexBackdrop from "./CollectionIndexBackdrop.astro";
+import ContentRenderer from "@/components/ContentRenderer/ContentRenderer.astro";
 import ArticleShareActions from "@/components/ArticleShareActions";
 import TableOfContents from "@/components/TableOfContents/TableOfContents";
 import AIIconPrompt from "@/components/Footer/AIIconPrompt";
-import { getAuthorName } from "./helpers/layoutHelpers";
+import { resolveAuthorEntry } from "@/utils/seo";
 import { resolveImageMetadata } from "@/utils/images";
 import { getImage } from "astro:assets";
 import type { CollectionLayoutProps } from "./types";
-import { find, isCollectionReference } from "@/utils/query";
+import { siteData } from "@/content/siteData";
 
 const {
   entry,
@@ -22,39 +25,51 @@ const featuredImageSrc = featuredMeta
   ? (await getImage({ src: featuredMeta, width: 1200, format: "webp" })).src
   : undefined;
 const contentId = `blog-article-${entry?.id ?? "content"}`;
-const breadcrumbs = [
-  { label: "Home", href: "/" },
-  { label: "Blog", href: "/blog" },
-  { label: data.title || "Post" },
-];
 
-let authorName = getAuthorName(data.author);
+// The post's own FAQs, from the `faqs` array in its frontmatter. Shaped for
+// the accordion: `title` is the question, `description` the answer (which is
+// also what the FAQPage schema reads).
+const articleFaqs = (data.faqs ?? []).map(
+  (faq: { question: string; answer: string }, index: number) => ({
+    id: `faq-${index}`,
+    title: faq.question,
+    description: faq.answer,
+  }),
+);
+const breadcrumbs = await useBreadcrumbs(Astro);
+
+const authorEntry = await resolveAuthorEntry(data.author ?? siteData.defaultAuthor);
+const authorName = authorEntry?.data.title ?? "";
 let authorRole = "";
 let authorImageSrc = "";
 
-if (isCollectionReference(data.author)) {
-  const authorEntry = await find(data.author.collection, data.author.id);
-  if (authorEntry) {
-    const authorData = authorEntry.data as Record<string, any>;
-    authorName = authorData.title || authorData.name || authorName;
-    authorRole = authorData.role || "";
-    const authorMeta = resolveImageMetadata(authorData.featuredImage);
-    authorImageSrc = authorMeta
-      ? (await getImage({ src: authorMeta, width: 80, height: 80, format: "webp" })).src
-      : "";
-  }
+if (authorEntry) {
+  const authorData = authorEntry.data;
+  authorRole = authorData.role || "";
+  const authorMeta = resolveImageMetadata(authorData.featuredImage);
+  authorImageSrc = authorMeta
+    ? (await getImage({ src: authorMeta, width: 80, height: 80, format: "webp" })).src
+    : "";
 }
 
-const publishedDate = data.publishDate
-  ? new Intl.DateTimeFormat("en-US", {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-    }).format(new Date(data.publishDate))
-  : "";
+// Front-matter dates parse as midnight UTC, so format in UTC: in a US time
+// zone local formatting showed the day BEFORE the date written in the post.
+const formatPostDate = (d: Date | string) =>
+  new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(d));
+const publishedDate = data.publishDate ? formatPostDate(data.publishDate) : "";
+// "Last updated" shows only for a post that was revised on a later day.
+const updatedDate =
+  data.updatedDate && formatPostDate(data.updatedDate) !== publishedDate
+    ? formatPostDate(data.updatedDate)
+    : "";
 
-const articleAiPrompt = `Please summarize this article from Griffin's Web Services in a clear, useful way for a business owner.
+const articleAiPrompt = `Please summarize this article from ${siteData.title} in a clear, useful way for a business owner.
 
 Article title: ${data.title || "Blog article"}
 ${data.description ? `Article description: ${data.description}` : ""}
@@ -73,6 +88,9 @@ Keep it concise, practical, and easy to scan.`;
     a publishDate alone doesn't imply a post (legal docs carry one too).
     Spread last so a post's own seo.* still wins. */}
 <SiteLayout {...seoProps} seo={{ schemaType: "BlogPosting", ...(seoProps as any).seo }}>
+  {/* The same starfield backdrop as the collection index pages, so a post
+      reads as part of the same space rather than a flat panel. */}
+  <CollectionIndexBackdrop>
   <section class="outer-section pt-[clamp(6.5rem,9vw,8.5rem)] pb-[clamp(4rem,6vw,6rem)]">
     <div class="inner-section">
       <nav aria-label="Breadcrumb" class="mb-[clamp(2rem,3vw,3rem)]">
@@ -103,9 +121,9 @@ Keep it concise, practical, and easy to scan.`;
             );
             return (
               <li class="flex items-center gap-3">
-                {item.href && !isLast ? (
+                {item.url && !isLast ? (
                   <a
-                    href={item.href}
+                    href={item.url}
                     class="text-[0.68rem] leading-none uppercase tracking-[0.1em] text-text no-underline transition-colors duration-200 hover:text-heading lg:text-[0.86rem] lg:tracking-[0.14em]"
                     aria-label={isHome ? item.label : undefined}
                   >
@@ -144,9 +162,17 @@ Keep it concise, practical, and easy to scan.`;
           <header class="mb-9">
             <div class="mb-[1.2rem] flex flex-wrap items-center justify-between gap-4">
               {publishedDate && (
-                <p class="m-0 text-[1.05rem] leading-[1.4] text-text">
-                  <span class="text-heading">Published:</span> {publishedDate}
-                </p>
+                <div class="flex flex-col gap-1">
+                  <p class="m-0 text-[1.05rem] leading-[1.4] text-text">
+                    <span class="text-heading">Published:</span> {publishedDate}
+                  </p>
+                  {updatedDate && (
+                    <p class="m-0 text-[1.05rem] leading-[1.4] text-text">
+                      <span class="text-heading">Last updated:</span>{" "}
+                      <time datetime={new Date(data.updatedDate).toISOString()}>{updatedDate}</time>
+                    </p>
+                  )}
+                </div>
               )}
 
               <ArticleShareActions
@@ -223,6 +249,20 @@ Keep it concise, practical, and easy to scan.`;
             Content && (
               <div id={contentId} class="written-rich-text p-0">
                 <Content />
+                {/* Inside the content wrapper so the table of contents lists it. */}
+                {articleFaqs.length > 0 && (
+                  <ContentRenderer
+                    items={articleFaqs}
+                    variant="AccordionVariant"
+                    id="article-faqs"
+                    className="article-faqs"
+                    schema={true}
+                    title="FAQs"
+                    heading="Frequently asked questions"
+                    allowMultiple={false}
+                    showButtonSection={false}
+                  />
+                )}
               </div>
             )
           }
@@ -230,4 +270,17 @@ Keep it concise, practical, and easy to scan.`;
       </div>
     </div>
   </section>
+  </CollectionIndexBackdrop>
 </SiteLayout>
+
+<style>
+  /* The FAQ accordion is a page-section variant (outer-section padding, a 90%
+     inner box). Inside the article column it should sit flush with the text. */
+  :global(.article-faqs.outer-section) {
+    padding: clamp(2.5rem, 4vw, 3.5rem) 0 0;
+  }
+  :global(.article-faqs .inner-section) {
+    width: 100%;
+    padding: 0;
+  }
+</style>

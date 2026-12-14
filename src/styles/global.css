@@ -18,7 +18,7 @@
 @custom-variant dark   (&:where([data-theme="dark"],  [data-theme="dark"]  *));
 
 @theme {
-  /* Underline wipe for the ported UnderlineButton. Defined as a theme token so
+  /* Underline wipe for the SecondaryButton. Defined as a theme token so
      Tailwind generates a composable `animate-underline-sweep` utility that the
      button's `hover:after:animate-underline-sweep` variant can target on the
      ::after pseudo-element. */
@@ -253,14 +253,13 @@ body {
 
   body {
     font-family: var(--font-body, "TikTok Sans", Helvetica, Arial, sans-serif);
-    /* The page background. A horizontal bg3→bg gradient painted directly on the
-       body — it looks identical at every scroll position (the gradient only varies
-       left→right), so it needs no fixed overlay layer. Sections that paint their own
-       opaque background to cover transparent gaps (AboutSection, the Curtain front)
-       match this gradient so there is no seam where they begin. */
-    background-image: linear-gradient(to right, var(--color-bg3), var(--color-bg));
-    background-size: cover;
-    background-attachment: fixed;
+    /* The page background: one flat brand colour. This was a horizontal bg3→bg
+       gradient with `background-attachment: fixed`, which forces the browser to
+       repaint the whole body background on every scroll frame — a real scroll
+       cost for something that read as a single tone anyway. Anything that paints
+       its own opaque backing to cover a transparent gap (the footer, the menu
+       panel) uses this same flat colour so there is no seam where it begins. */
+    background-color: var(--color-bg);
     /* overscroll-behavior: none; */
     @apply overflow-x-hidden;
   }
@@ -382,6 +381,29 @@ body {
 /* Text color for use on primary/accent backgrounds (buttons, gradients, etc.) */
 @utility text-bg {
   @apply dark:text-primary-light light:text-primary-dark;
+}
+
+/* A soft halo in the page background colour, for text that sits over the 3D
+   mark. The mark and the text share a colour on both themes (white on dark,
+   black on light), so a shadow of the page colour is what cuts the letters out
+   of it. Invisible over plain background. Only on text with an opaque fill — on
+   translucent text the halo shows through the glyphs. */
+@utility text-halo {
+  text-shadow:
+    0 0 2px var(--color-bg),
+    0 0 10px var(--color-bg),
+    0 0 28px color-mix(in srgb, var(--color-bg) 80%, transparent);
+}
+
+/* The same halo for shapes, not just glyphs: a text-shadow cannot reach an
+   underline drawn as a pseudo-element or an SVG arrow, so this is a filter
+   drop-shadow over the whole element. Used on the secondary (underline)
+   buttons that sit over the 3D mark. */
+@utility shape-halo {
+  filter:
+    drop-shadow(0 0 1px var(--color-bg))
+    drop-shadow(0 0 6px var(--color-bg))
+    drop-shadow(0 0 14px color-mix(in srgb, var(--color-bg) 80%, transparent));
 }
 
 @utility logo-class {
@@ -561,8 +583,11 @@ body {
     @apply inset-0 bg-transparent;
   }
 
+  /* Full-bleed bottom banner. Width is unconstrained here so the notice spans
+     the viewport; the inner card re-constrains its CONTENT to the site container
+     width, so copy doesn't stretch edge-to-edge on wide displays. */
   @utility consent-banner {
-  @apply max-w-xl w-full bg-transparent border-0 p-0 shadow-none;
+  @apply w-full bg-transparent border-0 p-0 shadow-none;
 }
 
   @utility hero-spacing {
@@ -726,6 +751,33 @@ body {
 
   .written-rich-text a {
     @apply text-primary underline decoration-primary/40 transition-colors duration-200 hover:decoration-primary;
+  }
+
+  /* Markdown tables. `display: block` + overflow lets a wide table scroll
+     sideways on a phone instead of squeezing every cell to a word per line.
+     The rows keep their column alignment (the browser wraps them in one
+     anonymous table box); the cell min-widths are what make it overflow and
+     scroll rather than shrink. */
+  .written-rich-text table {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+    margin-block: 1.75rem;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+  .written-rich-text th,
+  .written-rich-text td {
+    min-width: 7rem;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .written-rich-text th {
+    @apply text-heading font-medium;
+    border-bottom-color: var(--color-border-strong);
+    white-space: nowrap;
   }
 
   .emphasized-text {
@@ -1057,8 +1109,8 @@ body {
 }
 
 /* ============================================================
- * AboutSection port (from webmaxers) — shared utilities the ported
- * AboutSection / EyebrowSection / Marquee / UnderlineButton rely on.
+ * AboutSection — shared utilities the
+ * AboutSection / EyebrowSection / Marquee / SecondaryButton rely on.
  * ============================================================ */
 
 /* Horizontal section inset, matching the ported components' expectations. */
@@ -1067,7 +1119,7 @@ body {
 }
 
 /* Large display heading — the footer "Ready to build…" scale (ported from
-   webmaxers). Single source of truth for the footer-top heading. */
+   original site). Single source of truth for the footer-top heading. */
 @utility heading-display {
   @apply text-[clamp(2.8rem,5vw,4rem)] font-light leading-[0.9] tracking-tight text-heading;
 }
@@ -1080,7 +1132,7 @@ body {
   @apply text-xs lg:text-sm leading-tight uppercase tracking-[0.2em];
 }
 
-/* Underline wipe used by the ported UnderlineButton: collapses out to the right,
+/* Underline wipe used by the SecondaryButton: collapses out to the right,
    then re-enters from the left — one continuous sweep on hover. The composable
    `animate-underline-sweep` utility comes from the --animate-underline-sweep
    theme token above (so it works under the button's hover:after: variant). */

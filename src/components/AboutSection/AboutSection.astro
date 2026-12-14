@@ -8,7 +8,7 @@ import { Image } from "astro:assets";
 import { siteData } from "@/content/siteData";
 import Marquee from "@/components/Marquee.astro";
 import BackgroundMedia from "@/components/BackgroundMedia.astro";
-import { sortByOrder } from "@/utils/query";
+import { query, sortByOrder } from "@/utils/query";
 import { byTag } from "@/utils/query/snippets";
 import aboutExpandImage from "@/assets/meoncomp.png";
 import aboutPortraitImage from "@/assets/me-on-computer-office.png";
@@ -39,13 +39,11 @@ interface Props {
   /** Show the stat counters (bottom-left on desktop). */
   showStats?: boolean;
   /** The stats rendered when `showStats` is on. Each item is a plain record read
-      by AboutStatsVariant (value / prefix / suffix / decimals / title). */
+      by AboutStatsVariant (value / prefix / suffix / decimals / title). When
+      omitted, every entry in the `stats` collection is shown, in order — so
+      adding a stat there adds it here with no code change. */
   stats?: Array<Record<string, any>>;
 }
-
-const DEFAULT_STATS: Array<Record<string, any>> = [
-  { value: 7, suffix: "+", title: "Years of Experience" },
-];
 
 const {
   id,
@@ -68,7 +66,7 @@ const {
   // light, 0.97 too dark), text stays well past WCAG AA.
   expandOverlayOpacity = 0.88,
   showStats = false,
-  stats = DEFAULT_STATS,
+  stats,
 } = Astro.props;
 
 const words = splitTextIntoAnimatedWords(statement);
@@ -112,7 +110,7 @@ const hasExpandSlot = Astro.slots.has("expand-content");
                   data-about-word-progress
                 >
                   <span class="about-word-layer about-word-layer--base">{word.word}</span>
-                  <span class="about-word-layer about-word-layer--overlay">{word.word}</span>
+                  <span class="about-word-layer about-word-layer--overlay text-halo">{word.word}</span>
                 </span>
                 {!word.isLast && <span class="about-space" aria-hidden="true"> </span>}
               </>
@@ -125,7 +123,9 @@ const hasExpandSlot = Astro.slots.has("expand-content");
         {showStats && (
           <ContentRenderer
             id="about-metrics-section"
-            items={stats}
+            {...(stats
+              ? { items: stats }
+              : { query: query("stats").orderBy(sortByOrder()), showHeadingSection: false })}
             variant="AboutStatsVariant"
             className="about-stats"
           />
@@ -292,7 +292,7 @@ const hasExpandSlot = Astro.slots.has("expand-content");
             <p class="about-flow-text text-base font-normal leading-relaxed text-text">
               {rightText}
             </p>
-            <Button variant="underline" href={ctaLink} client:load>
+            <Button variant="secondary" href={ctaLink} className="shape-halo">
               {ctaText}
             </Button>
           </div>
@@ -310,16 +310,12 @@ const hasExpandSlot = Astro.slots.has("expand-content");
 </div>
 
 <style>
-  /* The About section paints its own OPAQUE background so the transparent gaps in
-     the expand pin never show through. It paints the SAME background as the page
-     body — the left→right bg3→bg gradient, attached to the viewport — so it aligns
-     pixel-for-pixel with the page background and introduces NO visible seam where
-     the section begins. */
+  /* Transparent on purpose: the homepage's fixed 3D logo sits behind the page at
+     -z-10 and its break range runs through this section, so painting an opaque
+     background here would hide it. The page body already paints the bg3→bg
+     gradient underneath, so there is still no seam where the section begins. */
   .about-root {
-    background-image: linear-gradient(to right, var(--color-bg3), var(--color-bg));
-    background-attachment: fixed;
-    background-size: cover;
-    background-position: center;
+    background: transparent;
   }
 
   .about-sticky-section {
@@ -371,8 +367,10 @@ const hasExpandSlot = Astro.slots.has("expand-content");
   .about-portrait {
     position: absolute;
     left: 0;
-    /* Sit just above the bottom-left stats block (~stats height + gap). */
-    bottom: 5.5rem;
+    /* Sit just above the bottom-left stats block (stats height + gap). On a
+       phone both stats stack, ~8.2rem tall; the old 5.5rem was sized for a
+       single stat and put the photo on top of the first one. */
+    bottom: 9.75rem;
     width: clamp(7rem, 32vw, 11rem);
     height: auto;
     object-fit: contain;
@@ -783,10 +781,25 @@ const hasExpandSlot = Astro.slots.has("expand-content");
 </style>
 
 <script>
-  import gsap from "gsap";
-  import { ScrollTrigger } from "gsap/ScrollTrigger";
+  // GSAP + ScrollTrigger are ~114 KB, and this section sits well below the fold
+  // — on mobile it is several screens down. Statically importing them put that
+  // whole cost on page load for animation the visitor cannot see yet, and it
+  // showed up as one of the page's longest main-thread tasks.
+  //
+  // So the libraries are imported DYNAMICALLY, and only once the section is
+  // approaching the viewport. `rootMargin` gives the import time to land before
+  // the section is actually on screen, so the reveal is never late.
+  //
+  // `readMotionPreference` is checked BEFORE the import: under reduced motion
+  // the whole scroll-driven reveal is skipped, so there is no reason to fetch a
+  // 114 KB animation library at all — the statement is simply shown in full.
   import { readMotionPreference } from "@/hooks/useMotionPreference";
-  gsap.registerPlugin(ScrollTrigger);
+
+  type Gsap = typeof import("gsap")["default"];
+  type ScrollTriggerType = typeof import("gsap/ScrollTrigger")["ScrollTrigger"];
+
+  let gsap: Gsap;
+  let ScrollTrigger: ScrollTriggerType;
 
   function init() {
     const sections = document.querySelectorAll<HTMLElement>("[data-about-sticky='true']");
@@ -943,17 +956,14 @@ const hasExpandSlot = Astro.slots.has("expand-content");
       // Reduced motion: leave the static CSS fallback (image shown in grid).
       if (readMotionPreference()) return;
 
-      // Rest geometry = the placeholder's box relative to the REGION's top-left.
-      // At progress 0 the sticky pin's top aligns with the region top, so this
-      // region-relative offset equals the placeholder's position inside the pin
-      // at rest — and being pure layout (both in flow within the region) it's
-      // scroll-invariant, so it's safe to measure on any refresh.
+      // Center horizontally while preserving the original grid's top position.
+      // Region-relative coordinates stay stable as the viewport scrolls.
       let rest = { x: 0, y: 0, w: 0, h: 0 };
       const measureRest = () => {
-        const regionRect = region.getBoundingClientRect();
         const phRect = placeholder.getBoundingClientRect();
+        const regionRect = region.getBoundingClientRect();
         rest = {
-          x: phRect.left - regionRect.left,
+          x: (pin.clientWidth - phRect.width) / 2,
           y: phRect.top - regionRect.top,
           w: phRect.width,
           h: phRect.height,
@@ -1071,6 +1081,75 @@ const hasExpandSlot = Astro.slots.has("expand-content");
     });
   }
 
-  init();
-  document.addEventListener("astro:page-load", init);
+  /** Reveal the statement with no animation — the reduced-motion path. */
+  function showStatic() {
+    document
+      .querySelectorAll<HTMLElement>("[data-about-word-progress]")
+      .forEach((w) => w.style.setProperty("--word-progress", "1"));
+    document
+      .querySelectorAll<HTMLElement>("[data-about-expand]")
+      .forEach((r) => r.classList.add("is-reduced"));
+  }
+
+  let started = false;
+
+  /** Load GSAP, then run the real init. Idempotent. */
+  async function start() {
+    if (started) return;
+    started = true;
+    const [{ default: g }, { ScrollTrigger: st }] = await Promise.all([
+      import("gsap"),
+      import("gsap/ScrollTrigger"),
+    ]);
+    gsap = g;
+    ScrollTrigger = st;
+    gsap.registerPlugin(ScrollTrigger);
+    init();
+  }
+
+  function boot() {
+    // Reduced motion: never fetch the animation libraries.
+    if (readMotionPreference()) {
+      showStatic();
+      return;
+    }
+
+    const targets = document.querySelectorAll<HTMLElement>(
+      "[data-about-sticky='true'], [data-about-expand]",
+    );
+    if (!targets.length) return;
+
+    // NO rootMargin. The observer fires when the section's top edge actually
+    // reaches the bottom of the viewport, and not a pixel before.
+    //
+    // A lead-in margin is the obvious instinct here and it was wrong twice.
+    // This section starts a little over one viewport down the page, so ANY
+    // margin of 25% or more puts it inside the observer's box at page load —
+    // the callback fires immediately and GSAP is fetched on load, which is the
+    // exact behaviour the lazy load exists to prevent. Measured on a 915px
+    // viewport, with the section top at 1085px: 25%/50%/75%/100% all require
+    // 0px of scrolling; only 0% requires a real scroll (~170px).
+    //
+    // Firing at the fold is still early enough. The reveal is scroll-driven, so
+    // nothing needs to have happened until the section's content is on screen,
+    // and by then the ~50 KB of chunks have a full viewport of scrolling to
+    // arrive in. If a slow connection ever makes the first few words of the
+    // reveal late, raise this to a SMALL value (10-15%) rather than a large one
+    // — and re-measure that the section is still outside the box at load.
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          start();
+        }
+      },
+    );
+    targets.forEach((t) => io.observe(t));
+  }
+
+  boot();
+  document.addEventListener("astro:page-load", () => {
+    started = false;
+    boot();
+  });
 </script>

@@ -1,4 +1,9 @@
 // src/utils/supabase.ts
+
+// Server-only: this module reads secret keys. Fail loudly if it is ever bundled into client code.
+if (typeof window !== "undefined") {
+  throw new Error("supabase.ts must never be imported in client code.");
+}
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = import.meta.env?.SUPABASE_URL || process.env.SUPABASE_URL;

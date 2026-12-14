@@ -5,6 +5,7 @@ import {
   SiOpenai,
   SiPerplexity,
 } from "react-icons/si";
+import { siteData } from "@/content/siteData";
 
 // react-icons@5.5.0 has no Grok/xAI mark, so we ship the logo as an inline SVG.
 // Matches the IconType call signature (accepts className) so it drops into the
@@ -64,7 +65,7 @@ export default function AIIconPrompt({
   label = "Ask AI about Us:",
   labelClassName = "",
   listClassName = "",
-  promptSubject = "Griffin's Web Services",
+  promptSubject = siteData.title,
 }: AIIconPromptProps) {
   const encodedPrompt = encodeURIComponent(prompt.trim());
 

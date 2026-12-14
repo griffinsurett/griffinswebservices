@@ -62,7 +62,7 @@ async function industryLabel(industries: any): Promise<string | undefined> {
 
 // Pre-resolve the industry label for each item (Astro frontmatter is async).
 // GWS projects use a singular `industry` ref; fall back to `industries` (the
-// plural field the webmaxers schema used) so the same variant works in both.
+// plural field an older schema used) so the same variant works in both.
 const itemsWithIndustry = await Promise.all(
   items.map(async (item: any) => ({
     ...item,
@@ -97,7 +97,7 @@ const totalPanels = items.length + 2;
             ))}
           </h2>
           {collectionUrl && (
-            <Button variant="underline" href={collectionUrl} size="sm" className="self-center!" client:load>
+            <Button variant="secondary" href={collectionUrl} size="sm" className="self-center!">
               View all {collectionTitle?.toLowerCase() ?? "projects"}
             </Button>
           )}
@@ -136,7 +136,7 @@ const totalPanels = items.length + 2;
             <p class="fs-outro-text">
               {description ?? "Discover our complete collection of digital experiences, brands, and platforms."}
             </p>
-            <Button variant="underline" href={collectionUrl} size="sm" className="self-center!" client:load>
+            <Button variant="secondary" href={collectionUrl} size="sm" className="self-center!">
               View all {collectionTitle?.toLowerCase() ?? "projects"}
             </Button>
           </div>
@@ -178,11 +178,11 @@ const totalPanels = items.length + 2;
   .fs-section {
     position: relative;
     height: calc((var(--fs-total-panels) - 1) * var(--fs-panel-w) + 100vh);
-    /* No background here: the page wraps this section together with the
-       benefits stack in a single `bg-gradient`, so the gradient runs across
-       both as one surface instead of restarting per section. */
     /* Outer top/bottom section rule is applied per-placement on the page via
-       the `section-rule-*` utilities — not baked in here. */
+       the `section-rule-*` utilities — not baked in here. Likewise the
+       background: the page wraps this section (with the benefits stack) in an
+       opaque `bg-gradient`. That backing is REQUIRED here — it's what covers
+       the fixed 3D hero logo once the filmstrip scrolls over it. */
   }
 
   /* ── Sticky viewport ─────────────────────────────────────────── */

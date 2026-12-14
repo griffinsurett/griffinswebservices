@@ -146,7 +146,7 @@ export const ItemsAddToMenuFields = z.object({
   // Advanced
   customSort: z.string().optional(),
   groupBy: z.string().optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 // ============================================================================
@@ -184,7 +184,7 @@ export const AddToMenuFields = ({ image }: { image: Function }) =>
     excludeChildren: z.array(z.string()).optional(),
     
     // Metadata
-    metadata: z.record(z.any()).optional(),
+    metadata: z.record(z.string(), z.any()).optional(),
   });
 
 export type MenuItemData = z.infer<ReturnType<typeof MenuItemFields>>;
@@ -311,7 +311,7 @@ export const seoSchema = ({ image }: { image: Function }) =>
       // the root); editorial content sets "BlogPosting"/"Article" explicitly.
       schemaType: z.string().optional(),
       robots: z.string().optional(),
-      canonicalUrl: z.string().url().optional(),
+      canonicalUrl: z.url().optional(),
       keywords: z.array(z.string()).optional(),
     })
     .optional();
@@ -345,6 +345,17 @@ export const baseSchema = ({ image }: { image: Function }) =>
         if (val instanceof Date) return val;
         return new Date(val);
       }),
+    // Set ONLY when a published item is materially revised. Drives the
+    // "Last updated" line on posts and the structured-data dateModified;
+    // leave it off and both fall back to publishDate.
+    updatedDate: z
+      .union([z.date(), z.string()])
+      .optional()
+      .transform((val) => {
+        if (!val) return undefined;
+        if (val instanceof Date) return val;
+        return new Date(val);
+      }),
     order: z.number().default(0),
     itemLayout: z.string().optional(),
     // Parent reference for content hierarchy (slug of parent item in same collection)
@@ -355,6 +366,9 @@ export const baseSchema = ({ image }: { image: Function }) =>
     // Per-item link behavior override (takes priority over collection's itemsLinkBehavior)
     linkBehavior: LinkBehaviorConfig,
     llms: llmsItemSchema,
+    // Hand-set structured-data values for THIS entry — the last override
+    // layer (see src/utils/schema/README.md). e.g. `schema: { name: "…" }`.
+    schema: z.record(z.string(), z.any()).optional(),
   });
 
 export type BaseData = z.infer<ReturnType<typeof baseSchema>>;

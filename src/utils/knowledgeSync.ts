@@ -1,4 +1,9 @@
 // src/utils/knowledgeSync.ts
+
+// Server-only: this module reads secret keys. Fail loudly if it is ever bundled into client code.
+if (typeof window !== "undefined") {
+  throw new Error("knowledgeSync.ts must never be imported in client code.");
+}
 import { supabase } from "./supabase";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);

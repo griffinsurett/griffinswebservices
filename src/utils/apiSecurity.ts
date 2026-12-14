@@ -78,8 +78,8 @@ export function checkRateLimit(
 
 export function buildRateKey(request: Request): string {
   const ip = getClientIp(request);
-  const ua = (request.headers.get("user-agent") ?? "unknown").slice(0, 200);
-  return `${ip}::${ua}`;
+  // IP only: keying on User-Agent lets a client dodge the limit by rotating it.
+  return ip;
 }
 
 export function isContentLengthTooLarge(request: Request, maxBytes: number): boolean {
@@ -88,4 +88,32 @@ export function isContentLengthTooLarge(request: Request, maxBytes: number): boo
   const size = Number(raw);
   if (!Number.isFinite(size) || size < 0) return false;
   return size > maxBytes;
+}
+
+/** Session ids are client-generated; accept only UUID-like tokens so nobody can target arbitrary rows. */
+export function parseSessionId(value: unknown): string | null {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(value) ? value : null;
+}
+
+/** Read a JSON body while enforcing a real byte cap (Content-Length can be absent or lie, e.g. chunked). */
+export async function readJsonLimited(request: Request, maxBytes: number): Promise<unknown | null | "too_large"> {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return "too_large";
+    }
+    chunks.push(value);
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)));
+  } catch {
+    return null;
+  }
 }

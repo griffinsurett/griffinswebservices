@@ -32,3 +32,20 @@ pnpm-debug.log*
 
 # Claude Code local tooling
 .claude/
+.vercel
+.env*
+# Templates (no secrets) stay tracked
+!.env.example
+!.env.production.example
+
+# Disposable local investigation output (keep one-off work in the OS temp directory)
+.scratch/
+.tmp/
+tmp/
+test-results/
+playwright-report/
+coverage/
+__pycache__/
+*.pyc
+*.log
+.vercel/

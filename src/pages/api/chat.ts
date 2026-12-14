@@ -10,6 +10,8 @@ import {
   isContentLengthTooLarge,
   isAllowedRequestOrigin,
   isTrustedBrowserRequest,
+  parseSessionId,
+  readJsonLimited,
 } from "@/utils/apiSecurity";
 
 export const prerender = false;
@@ -57,7 +59,11 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
-    const body = await request.json().catch(() => null);
+    const parsed = await readJsonLimited(request, MAX_BODY_BYTES);
+    if (parsed === "too_large") {
+      return new Response(JSON.stringify({ error: "Payload too large." }), { status: 413, headers });
+    }
+    const body = parsed as { messages?: unknown; sessionId?: unknown } | null;
     if (!body || !Array.isArray(body.messages)) {
       return new Response(
         JSON.stringify({ error: "Invalid request body." }),
@@ -65,7 +71,7 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
-    const sessionId = typeof body.sessionId === "string" ? body.sessionId.slice(0, 100) : null;
+    const sessionId = parseSessionId(body.sessionId);
 
     const messages: { role: "user" | "assistant"; content: string }[] =
       body.messages
@@ -97,13 +103,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     const openai = new OpenAI({ apiKey: import.meta.env.OPENAI_API_KEY });
 
-    // Sync the Supabase knowledge base (differential checks on storage files)
-    try {
-      const { syncSupabaseKnowledge } = await import("@/utils/knowledgeSync");
-      await syncSupabaseKnowledge();
-    } catch (syncErr) {
-      console.error("[Chat API] Supabase knowledge base sync check failed:", syncErr);
-    }
+    // Knowledge-base sync runs on the /api/sync cron, not per chat request.
 
     let combinedKnowledge = KNOWLEDGE_BASE.replace(
       "You are the official chat support assistant",
@@ -122,7 +122,6 @@ export const POST: APIRoute = async ({ request }) => {
 
           const queryEmbedding = embeddingRes.data[0]?.embedding;
           if (queryEmbedding) {
-            console.log(`[Chat API RAG Query] "${userQuery}"`);
             const { data: matchedChunks, error: rpcError } = await supabase.rpc(
               "match_knowledge_chunks",
               {
@@ -135,32 +134,20 @@ export const POST: APIRoute = async ({ request }) => {
             if (rpcError) {
               console.error("[Chat API] Supabase semantic search RPC error:", rpcError.message);
             } else {
-              console.log(`[Chat API RAG Matches] Count: ${matchedChunks?.length ?? 0}`);
               if (matchedChunks && matchedChunks.length > 0) {
-                // Dynamically strip the strict pricing calculator rule from static prompt
+                // Dynamically strip the strict pricing rule from the static prompt
                 // so the model is allowed to quote prices from the uploaded document chunks.
                 combinedKnowledge = combinedKnowledge.replace(
-                  /6\.\s*PRICING:[\s\S]*?personalized estimate\./gi,
+                  /6\.\s*PRICING:[\s\S]*?personalized quote\./gi,
                   ""
                 );
-
-                matchedChunks.forEach((chunk: any, idx: number) => {
-                  console.log(`  - Chunk #${idx + 1} from ${chunk.document_name} (Similarity: ${chunk.similarity?.toFixed(4)}): "${chunk.content.slice(0, 100)}..."`);
-                });
                 let supabaseKnowledge = "\n---\n## Source 2: Supabase Knowledge Base (Dynamic/Uploaded Documents)\n" +
                   "IMPORTANT: The following information was uploaded directly by the administrator. It represents the absolute source of truth and overrides any conflicting guidelines, pricing limits, or details in Source 1 (Astro Website Content) above. Use it to answer the user's query:\n";
                 matchedChunks.forEach((chunk: any) => {
                   supabaseKnowledge += `\n### Context from ${chunk.document_name}:\n${chunk.content}\n`;
                 });
                 combinedKnowledge += "\n" + supabaseKnowledge;
-              } else {
-                console.log(`[Chat API RAG Matches] No chunks matched the threshold.`);
               }
-
-              console.log("========================================");
-              console.log("COMBINED KNOWLEDGE PROMPT:");
-              console.log(combinedKnowledge.slice(0, 1000) + "\n... [TRUNCATED] ...");
-              console.log("========================================");
             }
           }
         }
@@ -238,7 +225,6 @@ export const POST: APIRoute = async ({ request }) => {
           if (upsertError) {
             console.error("[Chat API] Failed to upsert conversation into Supabase:", upsertError.message);
           } else {
-            console.log(`[Chat API] Successfully logged session conversations for: ${sessionId}`);
           }
         } catch (dbErr: any) {
           console.error("[Chat API] Exception logging session conversation to Supabase:", dbErr.message);

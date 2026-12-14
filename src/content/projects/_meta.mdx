@@ -1,7 +1,7 @@
 ---
 title: "Projects"
-description: "Selected sites and campaigns built for our clients."
-heading: "See how we turn ideas into high-performing sites."
+description: "Custom websites, motion and interactive builds made for our clients."
+heading: "See how we turn brands into websites people remember."
 hasPage: true
 itemsHasPage: false
 addToMenu:
@@ -22,6 +22,7 @@ import CollectionBodyLayout from "@/layouts/collections/CollectionBodyLayout.ast
   title={frontmatter.title}
   heading={frontmatter.heading}
   description={frontmatter.description}
+  contentClassName="pb-24"
 >
   <ContentRenderer
     query={query('projects').orderBy(sortByOrder())}

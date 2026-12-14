@@ -7,8 +7,11 @@ interface ImportMetaEnv {
   readonly PUBLIC_SITE_DOMAIN: string;
   readonly PUBLIC_FORMSPREE_CONTACT_ID?: string;
   readonly PUBLIC_FORMSPREE_QUOTE_ID?: string;
-  readonly PUBLIC_GOOGLE_TRANSLATE_KEY?: string;
+  /** Origin of the Blueprint Agent backend, e.g. https://api.example.com. Required for production builds. */
+  readonly PUBLIC_AGENT_API_URL?: string;
+  // Server-only secrets (never prefix with PUBLIC_): used by src/pages/api/* only.
   readonly OPENAI_API_KEY: string;
+  readonly CRON_SECRET?: string;
   readonly SUPABASE_URL?: string;
   readonly SUPABASE_ANON_KEY?: string;
   readonly SUPABASE_SERVICE_ROLE_KEY?: string;

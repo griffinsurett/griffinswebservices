@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Icon from "@/components/Icon";
+import IconGradientDefs, { useIconGradient } from "@/components/IconGradientDefs";
 import { UseMode } from "@/hooks/theme/UseMode";
 import { useAccentColor, type AccentColor } from "@/hooks/useAccentColor";
 import { useAccessibility } from "@/integrations/preferences/accessibility/core/hooks/useAccessibility";
@@ -16,7 +17,7 @@ type Panel = "root" | "language" | "accent";
  * Theme / motion / language / accent preferences.
  *
  * A single gear button at ALL screen sizes opens a popup that holds every
- * preference as a row (mirrors webmaxers). No inline desktop pills — the gear
+ * preference as a row. No inline desktop pills — the gear
  * is the only entry point on desktop and mobile alike.
  */
 function PreferenceRow({
@@ -52,6 +53,8 @@ function ThemeGlyph({ isLight, gradientId }: { isLight: boolean; gradientId: str
 }
 
 export default function ThemeControls({ className = "" }: ThemeControlsProps) {
+  // Gradient paint for the gear icon (shared system — see @/utils/iconGradient).
+  const gearGrad = useIconGradient();
   const ref = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel>("root");
@@ -160,6 +163,11 @@ export default function ThemeControls({ className = "" }: ThemeControlsProps) {
         </defs>
       </svg>
 
+      {/* Gradient def for the gear, from the shared system. (The two gradients
+          above are this component's own richer 3-stop primary/accent ramps, used
+          by the popup's glyphs — left as they are.) */}
+      <IconGradientDefs {...gearGrad.defsProps} />
+
       {/* A single gear button (all screen sizes) that opens the preferences popup. */}
       <button
         type="button"
@@ -169,13 +177,24 @@ export default function ThemeControls({ className = "" }: ThemeControlsProps) {
         aria-haspopup="menu"
         onClick={() => (open ? close() : openMenu())}
       >
-        <Icon icon="lu:settings" size="sm" className="h-4 w-4 text-current" />
+        {/* Gradient-painted gear, via the shared icon-gradient system. Stroke
+            only — `lu:settings` is stroke-drawn with fill="none", and filling it
+            would blot the enclosed shapes. */}
+        <Icon
+          icon="lu:settings"
+          size="sm"
+          className="h-4 w-4"
+          style={gearGrad.style}
+        />
       </button>
 
       {/* Preferences popup (all screen sizes). */}
       {open && (
         <div
-          className="absolute left-1/2 top-full z-10 mt-4 w-[min(18rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl card-bg-2 p-3 shadow-2xl"
+          /* Right-anchored on mobile, where the gear sits beside the hamburger at
+             the row's edge — centering it there would push the panel off-screen.
+             From sm the gear is centred in the header, so the panel centres too. */
+          className="absolute right-0 top-full z-10 mt-4 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl card-bg-2 p-3 shadow-2xl sm:left-1/2 sm:right-auto sm:-translate-x-1/2"
           onPointerDown={(event) => event.stopPropagation()}
           role="menu"
           aria-label="Preferences"

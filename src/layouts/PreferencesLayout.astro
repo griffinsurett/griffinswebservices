@@ -1,0 +1,8 @@
+---
+// src/layouts/PreferencesLayout.astro
+import CookieConsentBanner from "@/integrations/preferences/consent/ui/CookieConsentBanner";
+---
+
+{/* Zest's headless engine already blocks trackers synchronously in the head.
+    The branded UI can hydrate at idle without opening a pre-consent gap. */}
+<CookieConsentBanner client:idle />

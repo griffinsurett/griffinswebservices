@@ -9,13 +9,19 @@
  */
 
 // Note: fonts.css and global.css are imported in Theme.astro
+import SchemaBoundary from "@/components/Schema/SchemaBoundary.astro";
+import { initializeBreadcrumbs } from "@/utils/breadcrumbs";
+import { setPageCanonicalUrl } from "@/utils/seo";
 import SEO from "./SEO.astro";
+import { siteData } from "@/content/siteData";
 import Theme from "./Theme.astro";
 
 // Integration bundles - consolidate all integration scripts
 import IntHeadScripts from "@/integrations/IntHeadScripts.astro";
 import IntBodyScripts from "@/integrations/IntBodyScripts.astro";
 import IntFooterScripts from "@/integrations/IntFooterScripts.astro";
+import PreferencesLayout from "./PreferencesLayout.astro";
+import PlayForDiscountPopupHost from "@/components/PlayForDiscountPopup/PlayForDiscountPopupHost.astro";
 
 export interface Props {
   [key: string]: any;
@@ -31,10 +37,12 @@ const {
   noChat = false,
   ...seoProps
 } = Astro.props;
+setPageCanonicalUrl(Astro.locals, Astro.url.pathname, seoProps.seo);
+await initializeBreadcrumbs(Astro, { title: seoProps.title, items: seoProps.breadcrumbs });
 ---
 
 <!doctype html>
-<html lang="en" class="scroll-smooth">
+<html lang={siteData.language ?? "en"} class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -52,6 +60,7 @@ const {
   </head>
 
   <body class={bodyClass}>
+    <SchemaBoundary>
     {showSkipLink && (
       <a
         href={`#${mainId}`}
@@ -78,7 +87,18 @@ const {
 
     <slot name="after-main" />
 
-    {/* Integration footer scripts (cookie banners, widgets, etc.) */}
+    {/* Integration footer scripts (chat widget, etc.) */}
     {!noChat && <IntFooterScripts />}
+
+    {/* "Play for a discount" popup — INSIDE the noChat gate, unlike consent:
+        this is promotional, not a legal requirement, so any page that rejects
+        floating furniture (the game itself) rejects this too. The host adds a
+        /game check of its own and reads all copy/timing from siteData. */}
+    {!noChat && <PlayForDiscountPopupHost />}
+
+    {/* Consent banner — outside the noChat gate on purpose: consent is a legal
+        requirement and must not be switchable off with the chat widget. */}
+    <PreferencesLayout />
+      </SchemaBoundary>
   </body>
 </html>

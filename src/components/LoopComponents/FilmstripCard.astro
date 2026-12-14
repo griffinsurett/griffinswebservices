@@ -66,12 +66,11 @@ const externalLabel = link?.label ?? "Visit";
 
     {externalUrl && (
       <Button
-        variant="underline"
+        variant="secondary"
         href={externalUrl}
         size="sm"
         target="_blank"
         rel="noopener noreferrer"
-        client:load
       >
         {externalLabel}
       </Button>

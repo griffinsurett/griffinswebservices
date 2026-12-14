@@ -8,11 +8,13 @@
  * After preferences are saved, enables scripts via scriptManager.
  */
 
-import { useState, useMemo, useTransition, useRef, useEffect, memo } from "react";
+import { useState, useCallback, useTransition, useRef, useEffect, memo } from "react";
 import Modal from "@/components/Modal";
-import { useCookieStorage } from "@/hooks/useCookieStorage";
-import { enableConsentedScripts } from "@/integrations/preferences/consent/core/scripts/scriptManager";
-import type { CookieConsent, CookieCategoryInfo } from "@/integrations/preferences/consent/core/types";
+import {
+  CONSENT_CATEGORIES,
+  type ConsentCategory,
+} from "@/integrations/preferences/consent/core/consentConfig";
+import { useZestConsent } from "@/integrations/preferences/consent/core/hooks/useZestConsent";
 import Button from "@/components/Button/Button";
 import ToggleControl from "@/integrations/preferences/shared/ui/ToggleControl";
 import Accordion from "@/components/LoopTemplates/Accordion";
@@ -23,61 +25,39 @@ interface CookiePreferencesModalProps {
   onClose: () => void;
 }
 
-const cookieCategories: CookieCategoryInfo[] = [
-  {
-    id: "necessary",
-    title: "Strictly Necessary Cookies",
-    description:
-      "These cookies are essential for the website to function properly. They enable core functionality such as security, network management, and accessibility.",
-    required: true,
-  },
-  {
-    id: "functional",
-    title: "Functional Cookies",
-    description:
-      "These cookies enable the website to provide enhanced functionality and personalization. They may be set by us or by third party providers.",
-  },
-  {
-    id: "performance",
-    title: "Performance Cookies",
-    description:
-      "These cookies allow us to count visits and traffic sources so we can measure and improve the performance of our site.",
-  },
-  {
-    id: "targeting",
-    title: "Targeting Cookies",
-    description:
-      "These cookies may be set through our site by our advertising partners to build a profile of your interests and show you relevant adverts.",
-  },
-];
+/**
+ * One row per user-facing choice. Ids are Google Consent Mode v2 types, so a
+ * toggle maps straight onto the gtag payload.
+ *
+ * The three ad_* types share the "Advertising" row (see AD_TYPES) — Google keeps
+ * them separate, but asking a visitor to distinguish ad_user_data from
+ * ad_personalization is not a meaningful choice.
+ */
+const cookieCategories = CONSENT_CATEGORIES;
 
 function CookiePreferencesModal({
   isOpen,
   onClose,
 }: CookiePreferencesModalProps) {
-  const { getCookie, setCookie } = useCookieStorage();
+  const { consent, updateConsent, rejectAll } = useZestConsent();
   const [isPending, startTransition] = useTransition();
 
-  // Parse cookie only once with useMemo
-  const initialPreferences = useMemo(() => {
-    const existingConsent = getCookie("cookie-consent");
-    if (existingConsent) {
-      try {
-        return JSON.parse(existingConsent) as CookieConsent;
-      } catch (error) {
-        console.error("Failed to parse cookie consent:", error);
-      }
-    }
-    return {
-      necessary: true,
-      functional: false,
-      performance: false,
-      targeting: false,
-      timestamp: Date.now(),
-    };
-  }, [getCookie]);
+  const fromEngine = useCallback(
+    () => ({
+      essential: true,
+      functional: consent.functional === true,
+      analytics: consent.analytics === true,
+      marketing: consent.marketing === true,
+    }),
+    [consent.functional, consent.analytics, consent.marketing],
+  );
 
-  const [preferences, setPreferences] = useState<CookieConsent>(initialPreferences);
+  const [preferences, setPreferences] =
+    useState<Record<ConsentCategory, boolean>>(fromEngine);
+
+  useEffect(() => {
+    setPreferences(fromEngine());
+  }, [isOpen, fromEngine]);
   const [canScroll, setCanScroll] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -109,55 +89,26 @@ function CookiePreferencesModal({
     contentSlotId: `cookie-category-${idx}-content`,
   }));
 
-  const handleToggle = (
-    categoryId: keyof Omit<CookieConsent, "timestamp">,
-    nextValue?: boolean
-  ) => {
-    if (categoryId === "necessary") return;
+  const handleToggle = (categoryId: ConsentCategory, nextValue?: boolean) => {
+    if (categoryId === "essential") return;
 
-    setPreferences((prev) => ({
-      ...prev,
-      [categoryId]: typeof nextValue === "boolean" ? nextValue : !prev[categoryId],
-    }));
-  };
-
-  const handleRejectAll = () => {
-    const consent: CookieConsent = {
-      necessary: true,
-      functional: false,
-      performance: false,
-      targeting: false,
-      timestamp: Date.now(),
-    };
-
-    // Save consent
-    setCookie("cookie-consent", JSON.stringify(consent), { expires: 365 });
-
-    // Enable scripts based on new consent
-    enableConsentedScripts();
-
-    // Dispatch custom event
-    window.dispatchEvent(new Event("consent-changed"));
-
-    startTransition(() => {
-      onClose();
+    setPreferences((prev) => {
+      const value =
+        typeof nextValue === "boolean" ? nextValue : !prev[categoryId];
+      return { ...prev, [categoryId]: value };
     });
   };
 
+  const handleRejectAll = () => {
+    rejectAll();
+  };
+
   const handleConfirm = () => {
-    const consent: CookieConsent = {
-      ...preferences,
-      timestamp: Date.now(),
-    };
-
-    // Save consent
-    setCookie("cookie-consent", JSON.stringify(consent), { expires: 365 });
-
-    // Enable scripts based on new consent
-    enableConsentedScripts();
-
-    // Dispatch custom event
-    window.dispatchEvent(new Event("consent-changed"));
+    updateConsent({
+      functional: preferences.functional,
+      analytics: preferences.analytics,
+      marketing: preferences.marketing,
+    });
 
     startTransition(() => {
       onClose();
@@ -224,6 +175,9 @@ function CookiePreferencesModal({
             allowMultiple
             className="space-y-3"
             items={accordionItems}
+            // The header below draws its own +/- circle on the left, so the
+            // Accordion's default right-hand indicator would be a second "+"
+            // squeezed in beside the toggle.
             showIndicator={false}
             headerSlot={({ item, id, expanded }) => {
               const category = cookieCategories.find((c) => c.id === item.id);
@@ -255,9 +209,9 @@ function CookiePreferencesModal({
                     <ToggleControl
                       label={category.title}
                       description={category.description}
-                      checked={preferences[category.id as keyof Omit<CookieConsent, "timestamp">]}
+                      checked={preferences[category.id]}
                       onChange={(checked) =>
-                        handleToggle(category.id as keyof Omit<CookieConsent, "timestamp">, checked)
+                        handleToggle(category.id, checked)
                       }
                       disabled={category.required}
                       id={toggleId}
@@ -287,10 +241,13 @@ function CookiePreferencesModal({
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3 mt-6 pt-4 shrink-0">
+        {/* Same layout as the banner's Reject All: stretched when stacked on
+            phones, level with the primary in the row. */}
         <Button
           variant="secondary"
           onClick={handleRejectAll}
-          className="flex-1"
+          size="md"
+          className="w-full! max-w-none! self-stretch! sm:w-fit! sm:self-center! whitespace-nowrap"
           type="button"
           disabled={isPending}
         >
@@ -300,7 +257,6 @@ function CookiePreferencesModal({
           variant="primary"
           onClick={handleConfirm}
           className="flex-1"
-          animated={false}
           type="button"
           disabled={isPending}
         >

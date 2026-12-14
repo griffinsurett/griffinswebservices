@@ -8,95 +8,63 @@
  * After consent is given, enables scripts via scriptManager.
  */
 
-import { useState, useEffect, useTransition, lazy, Suspense } from "react";
-import { useCookieStorage } from "@/hooks/useCookieStorage";
-import { enableConsentedScripts } from "@/integrations/preferences/consent/core/scripts/scriptManager";
+import { useState, useEffect, useTransition, lazy, Suspense, useCallback } from "react";
 import Modal from "@/components/Modal";
-import type { CookieConsent } from "@/integrations/preferences/consent/core/types";
+import {
+  useCookieSettingsRequests,
+  useZestConsent,
+} from "@/integrations/preferences/consent/core/hooks/useZestConsent";
 import Button from "@/components/Button/Button";
 
 const CookiePreferencesModal = lazy(() => import("./CookiePreferencesModal"));
 
 export default function CookieConsentBanner() {
-  const [showBanner, setShowBanner] = useState(false);
+  const { decided, geoPending, acceptAll, rejectAll } = useZestConsent();
+  const [dismissed, setDismissed] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const { setCookie } = useCookieStorage();
 
-  useEffect(() => {
-    // Check if consent already exists (returning user)
-    if (document.cookie.includes("cookie-consent=")) {
-      // Enable consented scripts for returning users
-      enableConsentedScripts();
-      return;
-    }
+  const showBanner =
+    decided === false && geoPending === false && !dismissed;
 
-    // New user - show banner
-    setShowBanner(true);
-  }, []);
+  const openSettings = useCallback(() => setShowModal(true), []);
+  useCookieSettingsRequests(openSettings);
 
   const handleAcceptAll = () => {
-    const consent: CookieConsent = {
-      necessary: true,
-      functional: true,
-      performance: true,
-      targeting: true,
-      timestamp: Date.now(),
-    };
-
-    // Save consent
-    setCookie("cookie-consent", JSON.stringify(consent), { expires: 365 });
-
-    // Enable all consented scripts immediately
-    enableConsentedScripts();
-
-    // Dispatch custom event for cross-tab/component sync
-    window.dispatchEvent(new Event("consent-changed"));
-
+    acceptAll();
     startTransition(() => {
-      setShowBanner(false);
+      setDismissed(true);
     });
   };
 
   const handleRejectAll = () => {
-    const consent: CookieConsent = {
-      necessary: true,
-      functional: false,
-      performance: false,
-      targeting: false,
-      timestamp: Date.now(),
-    };
-
-    // Save minimal consent
-    setCookie("cookie-consent", JSON.stringify(consent), { expires: 365 });
-
-    // Enable only necessary scripts (if any)
-    enableConsentedScripts();
-
-    // Dispatch custom event
-    window.dispatchEvent(new Event("consent-changed"));
-
+    rejectAll();
     startTransition(() => {
-      setShowBanner(false);
+      setDismissed(true);
     });
   };
 
-  const handleOpenSettings = () => {
-    startTransition(() => {
-      setShowModal(true);
-    });
-  };
+  useEffect(() => {
+    const onChange = () => setDismissed(true);
+    window.addEventListener("zest:change", onChange);
+    return () => window.removeEventListener("zest:change", onChange);
+  }, []);
 
   return (
     <>
-      <Modal
+      {/* modal={false}: this is a non-blocking notice, not a dialog. As a modal
+          the Modal marks header/main/footer `inert`, which leaves the page
+          scrollable but makes nothing on it clickable until the banner is
+          answered. */}
+      {showBanner && <Modal
         isOpen={showBanner}
-        onClose={() => setShowBanner(false)}
+        onClose={() => setDismissed(true)}
         closeButton={false}
-        position="bottom-left"
+        position="bottom-full"
         className="consent-banner"
         overlayClass="bg-transparent pointer-events-none"
         allowScroll={true}
+        modal={false}
         ssr={false}
         ariaLabel="Cookie consent banner"
       >
@@ -104,12 +72,15 @@ export default function CookieConsentBanner() {
           id="cookie-consent-banner"
           className="outer-card-transition group text-left"
         >
-          <div className="outer-card-style card-bg-2">
+          <div className="outer-card-style card-bg-2 rounded-none border-x-0 border-b-0 px-0 py-6">
             <div
               className="inner-card-style inner-card-transition inner-card-color"
               aria-hidden="true"
             />
-            <div className="relative z-10 flex flex-col gap-6">
+            {/* Full-bleed bar, container-width content: the copy and the actions
+                sit on one row from `lg` up, stacking below that so the buttons
+                stay full-width and thumb-reachable on phones. */}
+            <div className="relative z-10 section-container mx-auto flex w-full max-w-[1600px] flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
               {/* items-center so the cookie sits level with the text block
                   rather than pinned to its first line. */}
               <div className="flex items-center gap-3">
@@ -125,7 +96,7 @@ export default function CookieConsentBanner() {
                   marketing purposes.{" "}
                   <Button
                     variant="link"
-                    onClick={handleOpenSettings}
+                    onClick={openSettings}
                     type="button"
                     className="text-sm"
                   >
@@ -134,13 +105,15 @@ export default function CookieConsentBanner() {
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-3">
+              <div className="flex flex-col sm:flex-row gap-3 lg:shrink-0">
+                {/* Stacked on phones it stretches like the hero's mobile CTA; in
+                    the row it sits level with Accept All. No arrow: it's an
+                    in-place action (secondary only defaults one on links). */}
                 <Button
                   variant="secondary"
                   onClick={handleRejectAll}
-                  fullWidth={true}
                   type="button"
-                  buttonWrapperClasses="text-center"
+                  className="w-full! max-w-none! self-stretch! sm:w-fit! sm:self-center! lg:whitespace-nowrap"
                   size="md"
                   disabled={isPending}
                 >
@@ -150,7 +123,7 @@ export default function CookieConsentBanner() {
                   variant="primary"
                   onClick={handleAcceptAll}
                   fullWidth={true}
-                  className="flex-1"
+                  className="flex-1 text-xs lg:w-auto lg:flex-none lg:whitespace-nowrap"
                   animated={false}
                   type="button"
                   size="md"
@@ -162,7 +135,7 @@ export default function CookieConsentBanner() {
             </div>
           </div>
         </div>
-      </Modal>
+      </Modal>}
 
       {showModal && (
         <Suspense fallback={null}>
